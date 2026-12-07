@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>You're all set · Mycelium</title>
+<style>
+:root {
+  --bg: #fbf9f6; --surface: #f6f2eb; --border: #ece6db;
+  --text-1: #15140f; --text-2: #5e5a4f; --accent: #556746;
+  --font-display: 'Söhne Halbfett', 'Inter Tight', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-ui: 'Söhne', 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0b0a07; --surface: #15140f; --border: #26241f;
+    --text-1: #fbf9f6; --text-2: #b5ad9c; --accent: #a8b59a; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body { display: grid; place-items: center; min-height: 100vh; padding: 24px 16px;
+  background: var(--bg); color: var(--text-1); font-family: var(--font-ui);
+  -webkit-font-smoothing: antialiased; }
+main { width: 100%; max-width: 420px; text-align: center; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 20px; padding: 32px 28px 28px; }
+img { display: block; width: 144px; height: 180px; object-fit: cover; margin: 0 auto 20px;
+  border-radius: 16px; }
+.mark { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--accent);
+  margin: 0 0 8px; }
+.mark.not-connected { color: var(--text-2); }
+.mark::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+h1 { font-family: var(--font-display); font-size: 24px; line-height: 1.25; margin: 0 0 10px;
+  font-weight: 600; letter-spacing: -0.01em; }
+p { font-size: 15px; line-height: 1.5; color: var(--text-2); margin: 0; }
+.close { margin-top: 18px; font-size: 14px; color: var(--text-1); }
+footer { margin-top: 24px; font-size: 12px; color: var(--text-2); }
+</style>
+</head>
+<body>
+<main>
+<img src="data:image/jpeg;base64,{myko}" alt="Myko, the Mycelium mascot, waving">
+<p class="mark connected">Connected</p>
+<h1>You're all set</h1>
+<p>Your Google account is now connected to Mycelium.</p>
+<p class="close">You can close this tab and go back to your work.</p>
+<footer>Mycelium Studio</footer>
+</main>
+</body>
+</html>
