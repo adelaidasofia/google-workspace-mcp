@@ -46,7 +46,8 @@ def success_message() -> str | None:
     message. Never raises: a missing asset or a moved library class must not stop
     a sign-in."""
     try:
-        return success_page() if install() else None
+        page = success_page()  # build first: a missing asset must not patch the class
+        return page if install() else None
     except Exception:
         return None
 
