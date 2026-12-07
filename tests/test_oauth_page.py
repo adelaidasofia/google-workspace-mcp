@@ -35,10 +35,23 @@ def test_library_serves_it_as_html() -> None:
 
     server = make_server("127.0.0.1", 0, app, handler_class=Quiet)
     threading.Thread(target=server.handle_request, daemon=True).start()
-    with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/?state=x&code=y") as resp:
+    with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/?state=x&code=y", timeout=10) as resp:
         body = resp.read().decode("utf-8")
         headers = resp.headers
     server.server_close()
     assert headers.get_content_type() == "text/html"
     assert "default-src 'none'" in headers["Content-Security-Policy"]
     assert "You're all set" in body and "Myko" in body
+
+
+def test_missing_asset_keeps_plain_message(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(oauth_page, "_ASSETS", tmp_path)
+    assert oauth_page.success_message() is None
+
+
+def test_moved_library_class_keeps_plain_message(monkeypatch) -> None:
+    from google_auth_oauthlib import flow
+
+    monkeypatch.delattr(flow, "_RedirectWSGIApp")
+    assert oauth_page.install() is False
+    assert oauth_page.success_message() is None

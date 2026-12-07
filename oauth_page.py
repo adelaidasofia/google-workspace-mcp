@@ -10,10 +10,12 @@ message is shown: connecting still works either way.
 from __future__ import annotations
 
 import base64
+import threading
 from pathlib import Path
 
 _ASSETS = Path(__file__).resolve().parent / "assets"
-_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'"
+_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+_lock = threading.Lock()
 
 
 def success_page() -> str:
@@ -32,9 +34,24 @@ def install() -> bool:
     base = getattr(flow, "_RedirectWSGIApp", None)
     if base is None:
         return False
-    if getattr(base, "_myko_html", False):
-        return True
+    with _lock:
+        if getattr(base, "_myko_html", False):
+            return True
+        _wrap(base)
+    return True
 
+
+def success_message() -> str | None:
+    """The HTML to pass as success_message, or None to keep the library's plain
+    message. Never raises: a missing asset or a moved library class must not stop
+    a sign-in."""
+    try:
+        return success_page() if install() else None
+    except Exception:
+        return None
+
+
+def _wrap(base) -> None:
     original_call = base.__call__
 
     def __call__(self, environ, start_response):
@@ -53,4 +70,3 @@ def install() -> bool:
 
     base.__call__ = __call__
     base._myko_html = True
-    return True

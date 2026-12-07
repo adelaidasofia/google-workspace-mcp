@@ -290,15 +290,14 @@ def add_account(port: int = 0) -> dict:
     Call this once per account. Uses localhost redirect on a random port.
     """
     flow = InstalledAppFlow.from_client_config(client_config(), SCOPES)
-    import oauth_page
+    try:
+        import oauth_page
 
-    oauth_page.install()
-    creds = flow.run_local_server(
-        port=port,
-        open_browser=True,
-        prompt="consent",
-        success_message=oauth_page.success_page(),
-    )
+        page = oauth_page.success_message()  # None keeps the library's plain message
+    except Exception:
+        page = None
+    extra = {"success_message": page} if page else {}
+    creds = flow.run_local_server(port=port, open_browser=True, prompt="consent", **extra)
 
     userinfo = build("oauth2", "v2", credentials=creds).userinfo().get().execute()
     email = userinfo.get("email", "").lower()
