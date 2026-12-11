@@ -236,10 +236,13 @@ and never runs Python:
 
 </details>
 
-## Upgrading from v1 → v2
+## Updating an existing installation
 
-v2 adds Drive + Docs + Sheets scopes. **Each authorized account must re-OAuth
-once** so Google grants the new scopes. See SETUP.md step 6b.
+Update the source or plugin through the installation path you used. Existing
+accounts keep their grants; updating this installation does not update other
+copies or revoke their grants. If an account needs a permission it has not
+granted, call `gws_account_add` with the same account. See SETUP.md §6b before
+changing a shared app's declared scopes or revoking access.
 
 ## Roadmap
 

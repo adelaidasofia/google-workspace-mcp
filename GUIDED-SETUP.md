@@ -42,19 +42,19 @@ Help me create my own Google app so a program on my computer can use my Gmail, C
 4. Audience: if the publishing status is "Testing", click "Publish app" and confirm, so it says "In production".
 5. Data Access: click "Add or remove scopes", paste these lines into the box for adding scopes manually, then click "Add to table", "Update" and "Save":
 https://www.googleapis.com/auth/gmail.modify
-https://www.googleapis.com/auth/gmail.send
-https://www.googleapis.com/auth/gmail.settings.basic
-https://www.googleapis.com/auth/calendar
+https://www.googleapis.com/auth/calendar.readonly
+https://www.googleapis.com/auth/calendar.events
 https://www.googleapis.com/auth/drive
-https://www.googleapis.com/auth/documents
-https://www.googleapis.com/auth/spreadsheets
 https://www.googleapis.com/auth/userinfo.email
-openid
 6. Clients: "Create client", application type "Desktop app", name "My email with Claude", Create.
 7. A window shows my Client ID and Client secret. Do not close it. Show me both values so I can copy them. If you cannot show the secret, tell me it is on the screen so I copy it myself.
 ```
 
 When Claude in Chrome finishes, the person pastes the Client ID and the Client secret back into Claude Code.
+
+These scopes apply to new authorizations by this source version. If the app
+is shared with other installations, coordinate declared-scope changes with its
+owner. Updating this copy does not update older copies or revoke old grants.
 
 **If creating the project is blocked** (common on work accounts): the same message works signed in to a personal Gmail. The account that owns the app and the mailbox they connect do not have to be the same.
 

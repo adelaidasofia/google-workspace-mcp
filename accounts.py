@@ -55,23 +55,23 @@ ACCOUNTS_INDEX_PATH = BASE_DIR / "accounts_index.json"
 
 KEYRING_SERVICE = "google-workspace-mcp"
 
-# Least-privilege scopes, audited against the actual tool call surface (each maps
-# to a real tool; see test_scopes.py). Deliberately NOT requested, to keep
-# corporate admin-consent an easy yes:
-#   - https://mail.google.com/ (full mailbox incl. IMAP/SMTP + permanent delete) —
-#     gmail.modify + gmail.send cover every Gmail tool (read, label, archive, trash, send).
-#   - drive.file (app-created files only) would be TOO narrow — the Drive tools
-#     browse + manage the user's EXISTING files + permissions, which requires full drive.
+# New consent requests. Method authorization references:
+# https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send
+# https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.settings.sendAs/list
+# https://developers.google.com/workspace/calendar/api/auth
+# https://developers.google.com/workspace/drive/api/guides/api-specific-auth
+# https://developers.google.com/workspace/docs/api/reference/rest/v1/documents/batchUpdate
+# https://developers.google.com/workspace/sheets/api/reference/rest/v4/spreadsheets/batchUpdate
+# gmail.modify also covers sending, drafts and send-as listing. Full Drive
+# covers the Docs/Sheets methods and managing arbitrary existing files.
+# drive.file covers selected/shared-with-app files, which would change the
+# existing cross-file search and management surface.
 SCOPES = [
-    "https://www.googleapis.com/auth/gmail.modify",       # read + batchModify labels, archive, trash
-    "https://www.googleapis.com/auth/gmail.send",          # send / reply / draft-send
-    "https://www.googleapis.com/auth/gmail.settings.basic",# list send-as aliases (settings().sendAs().list) — the ONLY settings use
-    "https://www.googleapis.com/auth/calendar",            # events read/write
-    "https://www.googleapis.com/auth/drive",               # list/export existing files + manage permissions (drive.file insufficient)
-    "https://www.googleapis.com/auth/documents",           # Google Docs read/write
-    "https://www.googleapis.com/auth/spreadsheets",        # Google Sheets read/write
-    "https://www.googleapis.com/auth/userinfo.email",      # account email claim (identity)
-    "openid",                                              # OIDC id_token
+    "https://www.googleapis.com/auth/gmail.modify",
+    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/calendar.events",
+    "https://www.googleapis.com/auth/drive",
+    "https://www.googleapis.com/auth/userinfo.email",
 ]
 
 DEFAULT_ACCOUNT_ENV = "GWS_DEFAULT_ACCOUNT"
@@ -285,7 +285,7 @@ def _check_client_secret() -> None:
 
 
 def add_account(port: int = 0) -> dict:
-    """Launch OAuth browser flow, store refresh token, return the email + scopes.
+    """Launch OAuth, store its refresh token, return requested and reported scopes.
 
     Call this once per account. Uses localhost redirect on a random port.
     """
@@ -304,21 +304,28 @@ def add_account(port: int = 0) -> dict:
     if not email:
         raise AccountError("OAuth succeeded but userinfo didn't return an email.")
 
-    _store_set(email, creds.refresh_token or "")
-    _creds_cache.pop(email, None)  # drop any stale cached creds for a re-auth
     if not creds.refresh_token:
         raise AccountError(
-            "Google didn't return a refresh_token. Revoke access at "
-            "https://myaccount.google.com/permissions and retry — the "
-            "`prompt=consent` flag should force a fresh token."
+            "Google didn't return a refresh_token. Saved connections were kept. "
+            "Run gws_account_add again with the same Google account."
         )
+    _store_set(email, creds.refresh_token)
+    _creds_cache.pop(email, None)  # drop any stale cached creds for a re-auth
 
     index = _load_index()
     if email not in index:
         index.append(email)
         _save_index(index)
 
-    return {"email": email, "scopes": list(creds.scopes or []), "status": "added"}
+    return {
+        "email": email,
+        "scopes": list(creds.scopes or []),  # Legacy requested-scope field.
+        "requested_scopes": list(SCOPES),
+        "granted_scopes": (
+            list(creds.granted_scopes) if creds.granted_scopes is not None else None
+        ),
+        "status": "added",
+    }
 
 
 def remove_account(email: str) -> dict:
@@ -399,7 +406,8 @@ def _credentials_for(email: str) -> Credentials:
             token_uri="https://oauth2.googleapis.com/token",
             client_id=client_id,
             client_secret=client_secret,
-            scopes=SCOPES,
+            # Stored tokens carry their own grants, including legacy grants.
+            # Do not ask a refresh to acquire new consent scopes (RFC 6749 §6).
         )
         try:
             creds.refresh(Request())

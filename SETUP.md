@@ -41,15 +41,20 @@ Google moved the consent screen into **Google Auth Platform**, which has separat
 
    ```text
    https://www.googleapis.com/auth/gmail.modify
-   https://www.googleapis.com/auth/gmail.send
-   https://www.googleapis.com/auth/gmail.settings.basic
-   https://www.googleapis.com/auth/calendar
+   https://www.googleapis.com/auth/calendar.readonly
+   https://www.googleapis.com/auth/calendar.events
    https://www.googleapis.com/auth/drive
-   https://www.googleapis.com/auth/documents
-   https://www.googleapis.com/auth/spreadsheets
    https://www.googleapis.com/auth/userinfo.email
-   openid
    ```
+
+These are this version's new-consent scopes. Gmail modify also covers sending,
+drafts and alias listing. Drive covers Docs/Sheets editing and management of
+existing files. Calendar uses read access plus event editing, without calendar
+administration.
+
+For a shared Google app, coordinate declared-scope changes with its owner.
+Other installations may still request the older scope list. Updating one copy
+does not update those copies or revoke their existing grants.
 
 ## 4. Create an OAuth client ID
 
@@ -107,6 +112,11 @@ Confirm `google-workspace` appears. Then, in a message:
 
 A browser window opens. Sign in with the first account (e.g. `you@yourcompany.com`), grant all requested scopes, wait for the "authentication flow complete" page, come back to Claude. If Google first shows "Google hasn't verified this app", that is expected for an app you created yourself, so choose **Advanced → Go to _(app name)_ (unsafe)**, and never do that for an app you did not create.
 
+The result keeps the legacy `scopes` field for requested scopes and adds
+`requested_scopes` and `granted_scopes`. The latter contains Google's reported
+grant, or `null` when a separate grant list was not reported. A partial or
+unreported grant is not proof that every tool is authorized.
+
 Repeat for each real mailbox you want connected:
 
 ```
@@ -123,26 +133,20 @@ Sign in with the next account.
 | Alias / routing address that forwards to a real mailbox | **No** — OAuth the real mailbox instead. Use the alias as a Send-As identity in Gmail settings. |
 | Shared mailbox you don't own / control | **No** — only OAuth if you have explicit full access. |
 
-## 6b. Upgrading from v1 → v2 (re-OAuth required)
+## 6b. Existing accounts and scope changes
 
-v2 adds Drive + Docs + Sheets. Each account that was authorized under v1 has
-an older, narrower scope grant in Google's records — it must be re-consented
-so Google issues a refresh token that covers the new scopes.
+Existing refresh tokens keep their existing grants; this version does not ask
+a refresh request to acquire the new consent list. An update does not itself
+narrow or revoke an old grant.
 
-For each already-authorized mailbox:
+If an account needs a permission it has not granted, call `gws_account_add`
+and sign in again with that same account. Refresh cannot add a permission.
+If Google returns no replacement refresh token, the saved connection is kept.
 
-1. Go to https://myaccount.google.com/permissions, find **Google Workspace MCP**
-   (or whatever you named the OAuth app), click **Remove Access**. This forces
-   Google to show a fresh consent screen on next OAuth.
-2. In Claude Code, call `gws_account_add` and sign in again as that mailbox.
-   The consent screen now lists Drive, Docs, Sheets in addition to Gmail and
-   Calendar. Approve all.
-3. Repeat for every account in `gws_account_list`.
-
-(Alternatively, GCP's OAuth consent screen editor sometimes preserves refresh
-tokens if you *add* scopes without removing any — but in practice the safer
-path is to revoke and re-consent. Google's token endpoint will not expand a
-refresh token's scope silently.)
+Do not revoke a shared project's access as routine upgrade cleanup. Google
+revocation can invalidate the user's grants for other clients in that project
+too. Coordinate any such step with the app owner. See [Google's revocation
+documentation](https://developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke).
 
 ## 7. Set a default account (optional)
 
@@ -283,7 +287,7 @@ One person creates the app once, then everyone else uses shared-client mode abov
 
 ## Troubleshooting
 
-**"No refresh token for X"** — you authorized the account but Google didn't return a refresh token. Go to https://myaccount.google.com/permissions, revoke "Google Workspace MCP", then re-run `gws_account_add`. The `prompt=consent` flag forces a fresh token on re-auth.
+**"No refresh token for X"** — no usable refresh token is stored for this account. Run `gws_account_add` for the same account. If Google returns no replacement, this version preserves any existing saved connection. Consult the shared app's owner before revoking access; revocation can affect its other clients too (§6b).
 
 **"Access blocked: Google Workspace MCP has not completed verification"** — the email you're signing in with is not on the test-users list (§3 step 2). Add it and retry, or publish the app.
 
