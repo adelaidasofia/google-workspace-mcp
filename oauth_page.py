@@ -1,10 +1,10 @@
-"""The page the browser shows after a Google account is connected.
+"""The browser callback page, shown before the connection result is known.
 
 google-auth-oauthlib serves `success_message` as text/plain, so a bare HTML
 string would show up as source. install() swaps the content type to HTML (and
 adds a locked-down CSP) once, for this process. If the library's private
-callback class ever moves, install() does nothing and the library's own plain
-message is shown: connecting still works either way.
+callback class ever moves, install() does nothing and the caller's neutral
+plain message is shown. The originating app reports the connection result.
 """
 
 from __future__ import annotations
@@ -42,9 +42,9 @@ def install() -> bool:
 
 
 def success_message() -> str | None:
-    """The HTML to pass as success_message, or None to keep the library's plain
-    message. Never raises: a missing asset or a moved library class must not stop
-    a sign-in."""
+    """The HTML for success_message, or None for the caller's neutral fallback.
+    Never raises: a missing asset or a moved library class must not stop a
+    sign-in."""
     try:
         page = success_page()  # build first: a missing asset must not patch the class
         return page if install() else None

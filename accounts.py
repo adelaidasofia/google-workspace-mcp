@@ -290,14 +290,16 @@ def add_account(port: int = 0) -> dict:
     Call this once per account. Uses localhost redirect on a random port.
     """
     flow = InstalledAppFlow.from_client_config(client_config(), SCOPES)
+    page = "Return to your app to check the connection result. You can close this tab."
     try:
         import oauth_page
 
-        page = oauth_page.success_message()  # None keeps the library's plain message
+        page = oauth_page.success_message() or page
     except Exception:
-        page = None
-    extra = {"success_message": page} if page else {}
-    creds = flow.run_local_server(port=port, open_browser=True, prompt="consent", **extra)
+        pass
+    creds = flow.run_local_server(
+        port=port, open_browser=True, prompt="consent", success_message=page
+    )
 
     userinfo = build("oauth2", "v2", credentials=creds).userinfo().get().execute()
     email = userinfo.get("email", "").lower()
