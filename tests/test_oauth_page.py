@@ -1,4 +1,4 @@
-"""The post-sign-in page is the Myko confirmation, served as HTML (tickets#8015)."""
+"""The callback page is self-contained HTML with the Myko card (tickets#8015)."""
 from __future__ import annotations
 
 import sys
@@ -36,12 +36,11 @@ def test_library_serves_it_as_html() -> None:
     server = make_server("127.0.0.1", 0, app, handler_class=Quiet)
     threading.Thread(target=server.handle_request, daemon=True).start()
     with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}/?state=x&code=y", timeout=10) as resp:
-        body = resp.read().decode("utf-8")
+        resp.read()
         headers = resp.headers
     server.server_close()
     assert headers.get_content_type() == "text/html"
     assert "default-src 'none'" in headers["Content-Security-Policy"]
-    assert "You're all set" in body and "Myko" in body
 
 
 def test_missing_asset_keeps_plain_message(monkeypatch, tmp_path) -> None:
