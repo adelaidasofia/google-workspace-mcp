@@ -284,12 +284,56 @@ def _check_client_secret() -> None:
     client_config()
 
 
+class _DesktopFlow(InstalledAppFlow):
+    def fetch_token(self, **kwargs):
+        session = self.oauth2session
+        requested = session.scope
+        expected = set(requested)
+
+        def check_returned_scopes(response):
+            try:
+                payload = response.json()
+            except ValueError:
+                raise AccountError("Google returned an invalid token response.") from None
+            if not isinstance(payload, dict):
+                raise AccountError("Google returned an invalid token response.")
+            if "error" in payload or "scope" not in payload:
+                # Let OAuthLib handle provider errors. An omitted scope can
+                # represent unchanged access (RFC 6749 §§3.3, 5.1).
+                return response
+            raw_scope = payload["scope"]
+            if not isinstance(raw_scope, str):
+                raise AccountError("Google returned invalid permissions. No credential was saved.")
+            reported = raw_scope.split()
+            if set(reported) == expected:
+                return response
+            if (
+                response.status_code == 200
+                and self.client_config["token_uri"] == response.url == TOKEN_URI
+                and set(reported) == expected | {"openid"}
+            ):
+                # Google can return this identity scope alongside all the
+                # requested scopes. Let OAuthLib parse the actual response.
+                session.scope = reported
+                return response
+            raise AccountError("Google returned unexpected permissions. No credential was saved.")
+
+        session.register_compliance_hook("access_token_response", check_returned_scopes)
+        try:
+            return super().fetch_token(**kwargs)
+        finally:
+            # The credentials report the original request and actual grant
+            # separately. Never carry the token comparison into another call.
+            session.scope = requested
+            session.compliance_hook["access_token_response"].discard(check_returned_scopes)
+
+
 def add_account(port: int = 0) -> dict:
     """Launch OAuth, store its refresh token, return requested and reported scopes.
 
     Call this once per account. Uses localhost redirect on a random port.
     """
-    flow = InstalledAppFlow.from_client_config(client_config(), SCOPES)
+    flow = _DesktopFlow.from_client_config(client_config(), SCOPES)
     page = "Return to your app to check the connection result. You can close this tab."
     try:
         import oauth_page

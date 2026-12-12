@@ -8,6 +8,8 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
+from oauthlib.oauth2 import MismatchingStateError
+from requests import Request as HTTPRequest, Response, Session
 
 import accounts
 
@@ -162,8 +164,8 @@ def test_new_consent_requests_only_the_supported_reduced_permissions(monkeypatch
     assert observed["prompt"] == ["consent"]
 
 
-@pytest.mark.parametrize("granted", [NEW_SCOPES, [NEW_SCOPES[0]], [], None],
-                         ids=["complete", "partial", "empty", "unreported"])
+@pytest.mark.parametrize("granted", [NEW_SCOPES, NEW_SCOPES + ["openid"], None],
+                         ids=["complete", "openid-reported", "unreported"])
 def test_add_account_distinguishes_requested_scopes_from_reported_grants(
     monkeypatch, granted
 ):
@@ -214,3 +216,150 @@ def test_unidentified_reauthorization_preserves_a_working_account(monkeypatch):
     assert accounts._store_get(EMAIL) == "working-refresh-token"
     assert accounts._creds_cache[EMAIL] is cached
     assert accounts.list_accounts() == [EMAIL]
+
+
+_UNREPORTED_SCOPE = object()
+
+
+def _stub_browser_and_token_http(
+    monkeypatch, scope, *, response_url=accounts.TOKEN_URI, wrong_state=False
+):
+    """Simulate just the browser callback and Google HTTP response with the real SDK."""
+    observed = {"token_posts": 0, "userinfo_calls": 0}
+    monkeypatch.setattr(
+        Session,
+        "send",
+        lambda *_a, **_kw: pytest.fail("test attempted network access"),
+    )
+
+    def run_local_server(flow, **kwargs):
+        flow.redirect_uri = "http://localhost:61632/"
+        url, state = flow.authorization_url(prompt=kwargs["prompt"])
+        observed.update(parse_qs(urlsplit(url).query))
+        assert observed["code_challenge_method"] == ["S256"]
+
+        def request(method, url, **kwargs):
+            assert method == "POST"
+            assert url == accounts.TOKEN_URI
+            data = kwargs["data"]
+            assert data["code_verifier"] == flow.code_verifier
+            assert data["code"] == "synthetic-code"
+            observed["token_posts"] += 1
+            payload = {
+                "access_token": "test-access",
+                "token_type": "Bearer",
+                "expires_in": 3600,
+                "refresh_token": "replacement-refresh",
+            }
+            if scope is not _UNREPORTED_SCOPE:
+                payload["scope"] = scope
+            response = Response()
+            response.request = HTTPRequest(method, url).prepare()
+            response.url = response_url
+            response.status_code = 200
+            response._content = json.dumps(payload).encode("utf-8")
+            return response
+
+        monkeypatch.setattr(flow.oauth2session, "request", request)
+        callback_state = state + "-different" if wrong_state else state
+        # Match the production loopback listener before calling fetch_token.
+        flow.fetch_token(
+            authorization_response=(
+                "https://localhost:61632/?code=synthetic-code&state=" + callback_state
+            )
+        )
+        return flow.credentials
+
+    def build_userinfo(*_a, **_kw):
+        observed["userinfo_calls"] += 1
+        userinfo = SimpleNamespace(execute=lambda: {"email": EMAIL})
+        return SimpleNamespace(
+            userinfo=lambda: SimpleNamespace(get=lambda: userinfo)
+        )
+
+    monkeypatch.setattr(InstalledAppFlow, "run_local_server", run_local_server)
+    monkeypatch.setattr(accounts, "build", build_userinfo)
+    return observed
+
+
+@pytest.mark.parametrize(
+    "granted", [NEW_SCOPES, NEW_SCOPES + ["openid"], None],
+    ids=["exact", "google-added-openid", "unreported"],
+)
+def test_desktop_exchange_preserves_requested_and_returned_scope_metadata(
+    monkeypatch, granted
+):
+    monkeypatch.delenv("OAUTHLIB_RELAX_TOKEN_SCOPE", raising=False)
+    accounts._store_set(EMAIL, "old-refresh")
+    accounts._save_index([EMAIL])
+    scope = " ".join(granted) if granted is not None else _UNREPORTED_SCOPE
+    observed = _stub_browser_and_token_http(monkeypatch, scope)
+
+    result = accounts.add_account()
+
+    assert observed["scope"][0].split() == NEW_SCOPES
+    assert observed["token_posts"] == 1
+    assert observed["userinfo_calls"] == 1
+    assert result["requested_scopes"] == NEW_SCOPES
+    assert result["scopes"] == NEW_SCOPES
+    assert result["granted_scopes"] == granted
+    assert accounts._store_get(EMAIL) == "replacement-refresh"
+    assert accounts.list_accounts() == [EMAIL]
+
+
+@pytest.mark.parametrize("relaxed", [False, True], ids=["strict", "inherited-relax"])
+@pytest.mark.parametrize(
+    "scope,response_url",
+    [
+        (" ".join(NEW_SCOPES[:-1]), accounts.TOKEN_URI),
+        (" ".join(NEW_SCOPES[:-1] + ["openid"]), accounts.TOKEN_URI),
+        (" ".join(NEW_SCOPES + ["openid", OLD_SCOPES[1]]), accounts.TOKEN_URI),
+        (" ".join(NEW_SCOPES + ["profile"]), accounts.TOKEN_URI),
+        (" ".join(NEW_SCOPES + ["openid"]), "https://not-google.invalid/token"),
+        (None, accounts.TOKEN_URI),
+        (NEW_SCOPES, accounts.TOKEN_URI),
+        ("", accounts.TOKEN_URI),
+    ],
+    ids=[
+        "missing", "missing-with-openid", "unexpected-resource-with-openid",
+        "unexpected-identity", "wrong-response-endpoint", "null", "array",
+        "empty",
+    ],
+)
+def test_desktop_exchange_refuses_invalid_returned_scopes_without_writes(
+    monkeypatch, scope, response_url, relaxed
+):
+    if relaxed:
+        monkeypatch.setenv("OAUTHLIB_RELAX_TOKEN_SCOPE", "1")
+    else:
+        monkeypatch.delenv("OAUTHLIB_RELAX_TOKEN_SCOPE", raising=False)
+    accounts._store_set(EMAIL, "old-refresh")
+    accounts._save_index([EMAIL])
+    cached = object()
+    accounts._creds_cache[EMAIL] = cached
+    observed = _stub_browser_and_token_http(
+        monkeypatch, scope, response_url=response_url
+    )
+
+    with pytest.raises(accounts.AccountError, match="permissions"):
+        accounts.add_account()
+
+    assert observed["token_posts"] == 1
+    assert observed["userinfo_calls"] == 0
+    assert accounts._store_get(EMAIL) == "old-refresh"
+    assert accounts.list_accounts() == [EMAIL]
+    assert accounts._creds_cache[EMAIL] is cached
+
+
+def test_wrong_callback_state_is_rejected_before_token_exchange(monkeypatch):
+    accounts._store_set(EMAIL, "old-refresh")
+    observed = _stub_browser_and_token_http(
+        monkeypatch, " ".join(NEW_SCOPES + ["openid"]), wrong_state=True
+    )
+
+    with pytest.raises(MismatchingStateError):
+        accounts.add_account()
+
+    assert observed["token_posts"] == 0
+    assert observed["userinfo_calls"] == 0
+    assert accounts._store_get(EMAIL) == "old-refresh"
