@@ -319,11 +319,13 @@ def test_desktop_exchange_preserves_requested_and_returned_scope_metadata(
         (None, accounts.TOKEN_URI),
         (NEW_SCOPES, accounts.TOKEN_URI),
         ("", accounts.TOKEN_URI),
+        ("\t".join(NEW_SCOPES), accounts.TOKEN_URI),
+        ("  ".join(NEW_SCOPES + ["openid"]), accounts.TOKEN_URI),
     ],
     ids=[
         "missing", "missing-with-openid", "unexpected-resource-with-openid",
         "unexpected-identity", "wrong-response-endpoint", "null", "array",
-        "empty",
+        "empty", "tab-delimiter", "repeated-space-with-openid",
     ],
 )
 def test_desktop_exchange_refuses_invalid_returned_scopes_without_writes(

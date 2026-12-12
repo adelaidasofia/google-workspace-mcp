@@ -304,13 +304,18 @@ class _DesktopFlow(InstalledAppFlow):
             raw_scope = payload["scope"]
             if not isinstance(raw_scope, str):
                 raise AccountError("Google returned invalid permissions. No credential was saved.")
-            reported = raw_scope.split()
-            if set(reported) == expected:
+            # OAuth scope tokens are separated by one ASCII space (RFC 6749
+            # §3.3). Do not normalize malformed whitespace into a valid grant.
+            reported = raw_scope.split(" ")
+            if not all(reported):
+                raise AccountError("Google returned invalid permissions. No credential was saved.")
+            actual = set(reported)
+            if actual == expected:
                 return response
             if (
                 response.status_code == 200
                 and self.client_config["token_uri"] == response.url == TOKEN_URI
-                and set(reported) == expected | {"openid"}
+                and actual == expected | {"openid"}
             ):
                 # Google can return this identity scope alongside all the
                 # requested scopes. Let OAuthLib parse the actual response.
