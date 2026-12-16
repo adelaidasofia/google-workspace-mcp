@@ -1090,5 +1090,15 @@ def sheets_data_validation_add(
     )
 
 
+MOVING_NOTICE = (
+    "google-workspace-mcp: from 1 February 2027 Google's Workspace AI tools terms "
+    "require AI agents to reach Gmail, Calendar and Drive through a Google MCP. "
+    "Switch to Claude's own Google connectors or Google's Workspace MCP servers: "
+    "https://developers.google.com/workspace/guides/configure-mcp-servers"
+)
+
+
 if __name__ == "__main__":
+    # stderr only: stdout carries the MCP protocol.
+    print(MOVING_NOTICE, file=sys.stderr)
     mcp.run()
