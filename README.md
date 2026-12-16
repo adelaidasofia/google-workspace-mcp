@@ -15,6 +15,16 @@
 
 <!-- mycelium-badges:end -->
 
+> **Moving to Google's own MCP by 1 February 2027.** From that date Google's
+> [Workspace AI tools terms](https://workspace.google.com/terms/ai-tools) say an AI
+> agent that reads Gmail, Calendar, Drive, Docs or Sheets must go through a Google MCP.
+> This server calls Google's APIs directly, so don't set it up for an AI agent anymore.
+> Connect Claude's own Gmail, Google Calendar and Google Drive connectors
+> (claude.ai → Settings → Connectors), or Google's own Workspace MCP servers:
+> [Google's setup guide](https://developers.google.com/workspace/guides/configure-mcp-servers).
+> If you already use this server, switch before that date; ai-brain-starter's Phase 11
+> has the steps.
+
 Multi-account, token-efficient MCP for **Gmail + Calendar + Drive + Docs + Sheets**.
 Built because the official Claude connector supports one account and returns full
 message/file bodies by default.
