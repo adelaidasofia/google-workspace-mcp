@@ -11,7 +11,7 @@ dependencies = [
     "fastmcp>=4.2.7",
     "google-auth>=2.63.3",
     "google-auth-oauthlib>=1.5.0",
-    "google-api-python-client>=2.203.0",
+    "google-api-python-client>=2.204.1",
     "keyring>=25.7.0",
     # Local IANA zone on Windows, which has no /etc/localtime.
     "tzlocal>=5.4.5",
