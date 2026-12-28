@@ -1,4 +1,4 @@
-fastmcp>=4.2.9
+fastmcp>=4.2.10
 google-auth>=2.63.7
 google-auth-oauthlib>=1.6.0
 google-api-python-client>=2.204.1
